@@ -22,10 +22,10 @@ import (
 	"github.com/symbioticfi/relay/pkg/tracing"
 )
 
-// MinProofSize is the minimum byte length of a valid ZK aggregation proof:
-// 256 bytes of proof data + 128 bytes of public inputs. Anything shorter
-// cannot be parsed and would panic on the fixed-offset slicing below.
-const MinProofSize = 384
+// ProofSize is the exact byte length of a ZK aggregation proof: 256 bytes of proof
+// data, 128 bytes of commitments and 32 bytes of signers voting power. The on-chain
+// verifier rejects any other length.
+const ProofSize = 416
 
 type Aggregator struct {
 	prover types.Prover
@@ -158,14 +158,29 @@ func (a Aggregator) Verify(
 	)
 	defer span.End()
 
-	if len(aggregationProof.Proof) < MinProofSize {
-		err := errors.Errorf("proof length %d is below minimum required %d bytes", len(aggregationProof.Proof), MinProofSize)
+	if keyTag.Type() != symbiotic.KeyTypeBlsBn254 {
+		err := errors.New("unsupported key tag")
+		tracing.RecordError(span, err)
+		return false, err
+	}
+
+	if len(aggregationProof.MessageHash) != blsBn254.MessageHashLength {
+		err := errors.New("aggregation proof message hash has invalid length")
+		tracing.RecordError(span, err)
+		return false, err
+	}
+
+	if len(aggregationProof.Proof) != ProofSize {
+		err := errors.Errorf("proof length %d does not match required %d bytes", len(aggregationProof.Proof), ProofSize)
 		tracing.RecordError(span, err)
 		return false, err
 	}
 
 	tracing.AddEvent(span, "counting_active_validators")
 	activeVals := len(valset.Validators.GetActiveValidators())
+	if activeVals == 0 {
+		return false, nil
+	}
 
 	mimcAccum, err := validatorSetMimcAccumulator(valset.Validators, keyTag)
 	if err != nil {

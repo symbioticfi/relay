@@ -445,7 +445,7 @@ func TestAggregator_Verify_WithInvalidMessageHash_ReturnsError(t *testing.T) {
 	}
 	keyTag := symbiotic.KeyTag(1)
 
-	proofBytes := make([]byte, MinProofSize)
+	proofBytes := make([]byte, ProofSize)
 	aggregationProof := symbiotic.AggregationProof{
 		MessageHash: []byte("invalid"),
 		Proof:       proofBytes,
@@ -482,7 +482,7 @@ func TestAggregator_Verify_WithInsufficientVotingPower_ReturnsError(t *testing.T
 	}
 	keyTag := symbiotic.KeyTag(1)
 
-	proofBytes := make([]byte, MinProofSize)
+	proofBytes := make([]byte, ProofSize)
 	proof := symbiotic.AggregationProof{
 		MessageHash: make([]byte, 32),
 		Proof:       proofBytes,
@@ -493,4 +493,61 @@ func TestAggregator_Verify_WithInsufficientVotingPower_ReturnsError(t *testing.T
 	require.Error(t, err)
 	assert.False(t, success)
 	assert.Contains(t, err.Error(), "less than quorum threshold")
+}
+
+func TestAggregator_Verify_WithWrongProofLength_ReturnsError(t *testing.T) {
+	agg, err := NewAggregator(&mockProver{})
+	require.NoError(t, err)
+
+	for _, length := range []int{0, ProofSize - 1, ProofSize + 1, ProofSize + 32} {
+		success, err := agg.Verify(t.Context(), symbiotic.ValidatorSet{}, symbiotic.KeyTag(1), symbiotic.AggregationProof{
+			MessageHash: make([]byte, 32),
+			Proof:       make([]byte, length),
+		})
+
+		require.ErrorContains(t, err, "proof length", "length %d", length)
+		assert.False(t, success)
+	}
+}
+
+func TestAggregator_Verify_RejectsWhatTheContractRejects(t *testing.T) {
+	agg, err := NewAggregator(&mockProver{})
+	require.NoError(t, err)
+
+	_, _, g1Gen, _ := bn254.Generators()
+	g1Bytes := g1Gen.Bytes()
+	valset := symbiotic.ValidatorSet{
+		Validators: []symbiotic.Validator{{
+			IsActive:    true,
+			Keys:        []symbiotic.ValidatorKey{{Tag: symbiotic.KeyTag(1), Payload: g1Bytes[:]}},
+			VotingPower: symbiotic.ToVotingPower(big.NewInt(100)),
+		}},
+		QuorumThreshold: symbiotic.ToVotingPower(big.NewInt(0)),
+	}
+	proof := symbiotic.AggregationProof{MessageHash: make([]byte, 32), Proof: make([]byte, ProofSize)}
+
+	baseline, err := agg.Verify(t.Context(), valset, symbiotic.KeyTag(1), proof)
+	require.NoError(t, err)
+	require.True(t, baseline, "baseline must pass with the mock prover")
+
+	t.Run("non BLS key tag", func(t *testing.T) {
+		success, err := agg.Verify(t.Context(), valset, symbiotic.KeyTag(0x10), proof)
+		require.ErrorContains(t, err, "unsupported key tag")
+		assert.False(t, success)
+	})
+
+	t.Run("message hash is not 32 bytes", func(t *testing.T) {
+		padded := proof
+		padded.MessageHash = make([]byte, 33)
+		success, err := agg.Verify(t.Context(), valset, symbiotic.KeyTag(1), padded)
+		require.ErrorContains(t, err, "message hash")
+		assert.False(t, success)
+	})
+
+	t.Run("no active validators", func(t *testing.T) {
+		empty := symbiotic.ValidatorSet{QuorumThreshold: symbiotic.ToVotingPower(big.NewInt(0))}
+		success, err := agg.Verify(t.Context(), empty, symbiotic.KeyTag(1), proof)
+		require.NoError(t, err)
+		assert.False(t, success)
+	})
 }

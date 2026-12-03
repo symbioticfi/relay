@@ -1,6 +1,7 @@
 package bls12381
 
 import (
+	"bytes"
 	"fmt"
 	"math/big"
 
@@ -111,6 +112,10 @@ func (k *PublicKey) VerifyWithHash(msgHash MessageHash, sig Signature) error {
 	var g1Sig bls12381.G1Affine
 	if _, err = g1Sig.SetBytes(sig); err != nil {
 		return errors.Errorf("bls12381: failed to set big into G1: %w", err)
+	}
+	// gnark also decodes compressed points; accept only the encoding Sign produces
+	if !bytes.Equal(g1Sig.Marshal(), sig) {
+		return errors.Errorf("bls12381: signature is not in canonical uncompressed encoding")
 	}
 
 	// A zero key would make the keypair binding below vacuous.

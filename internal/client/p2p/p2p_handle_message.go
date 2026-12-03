@@ -70,7 +70,7 @@ func (s *Service) handleAggregatedProofReadyMessage(pubSubMsg *pubsub.Message) e
 		return errors.Errorf("aggregation proof %x size exceeds maximum allowed size: %d bytes", signaturesAggregated.GetProof(), maxProofSize)
 	}
 	// The Simple format is the smaller of the two; the ZK verifier enforces
-	// its own larger minimum at parse time. Use the Simple floor here as a
+	// its own exact size at parse time. Use the Simple floor here as a
 	// cheap defence against obviously-bogus messages before they reach the
 	// scheme-specific decoder.
 	if l := len(signaturesAggregated.GetProof()); l < blsBn254Simple.MinProofSize {

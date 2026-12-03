@@ -233,7 +233,7 @@ func TestService_AggregatedProofIntegrationSuccessful(t *testing.T) {
 		KeyTag:      symbiotic.KeyTag(1),
 		Epoch:       symbiotic.Epoch(456),
 		MessageHash: symbiotic.RawMessageHash("test aggregation proof hash"),
-		Proof:       make([]byte, blsBn254ZK.MinProofSize),
+		Proof:       make([]byte, blsBn254ZK.ProofSize),
 	}
 
 	broadcastUntilReceived(ctx, t, done, func() error {
