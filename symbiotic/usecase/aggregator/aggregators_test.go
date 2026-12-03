@@ -81,17 +81,18 @@ func TestSimpleAggregator_Verify_RejectsPointsTheContractRejects(t *testing.T) {
 func TestSimpleAggregator_Verify_RejectsZeroSignersKey(t *testing.T) {
 	agg, err := blsBn254Simple.NewAggregator()
 	require.NoError(t, err)
-	valset, signatures, keyTag := genCorrectTest(10, []int{1, 2, 3})
+	const numValidators = 4
+	valset, signatures, keyTag := genCorrectTest(numValidators, []int{1})
 	valset.QuorumThreshold = symbiotic.ToVotingPower(big.NewInt(0))
 
 	proof, err := agg.Aggregate(t.Context(), valset, signatures)
 	require.NoError(t, err)
 
 	// Every validator is listed as a non-signer, so the signers key is zero.
-	const validatorsDataEnd = 224 + 10*64
-	zeroed := make([]byte, 192, validatorsDataEnd+20)
+	const validatorsDataEnd = 224 + numValidators*64
+	zeroed := make([]byte, 192, validatorsDataEnd+2*numValidators)
 	zeroed = append(zeroed, proof.Proof[192:validatorsDataEnd]...)
-	for i := range uint16(10) {
+	for i := range uint16(numValidators) {
 		zeroed = binary.BigEndian.AppendUint16(zeroed, i)
 	}
 	proof.Proof = zeroed
