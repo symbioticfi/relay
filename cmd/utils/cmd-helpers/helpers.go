@@ -3,10 +3,10 @@ package cmdhelpers
 import (
 	"fmt"
 	"math/big"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 
 	symbiotic "github.com/symbioticfi/relay/symbiotic/entity"
 
@@ -66,7 +66,7 @@ func (s *SecretKeyMapFlag) Type() string {
 
 func GetPassword() (string, error) {
 	fmt.Printf("Enter password: \n")
-	passwordBytes, err := term.ReadPassword(syscall.Stdin)
+	passwordBytes, err := term.ReadPassword(int(os.Stdin.Fd()))
 	if err != nil {
 		return "", err
 	}
