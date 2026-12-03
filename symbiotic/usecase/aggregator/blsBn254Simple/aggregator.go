@@ -298,9 +298,21 @@ func (a Aggregator) Verify(
 		Y *big.Int `json:"Y"`
 	})
 
+	if !isCanonical(aggG1Data.X, aggG1Data.Y) {
+		err := errors.New("aggregated signature has non-canonical coordinates")
+		tracing.RecordError(span, err)
+		return false, err
+	}
+
 	aggSig := new(bn254.G1Affine)
 	aggSig.X.SetBigInt(aggG1Data.X)
 	aggSig.Y.SetBigInt(aggG1Data.Y)
+
+	if !aggSig.IsInSubGroup() {
+		err := errors.New("aggregated signature is not on the curve")
+		tracing.RecordError(span, err)
+		return false, err
+	}
 
 	offset += length
 	length = 128
@@ -315,11 +327,23 @@ func (a Aggregator) Verify(
 		Y [2]*big.Int `json:"Y"`
 	})
 
+	if !isCanonical(aggG2Data.X[0], aggG2Data.X[1], aggG2Data.Y[0], aggG2Data.Y[1]) {
+		err := errors.New("aggregated public key has non-canonical coordinates")
+		tracing.RecordError(span, err)
+		return false, err
+	}
+
 	aggPubKeyG2 := new(bn254.G2Affine)
 	aggPubKeyG2.X.A0.SetBigInt(aggG2Data.X[1])
 	aggPubKeyG2.X.A1.SetBigInt(aggG2Data.X[0])
 	aggPubKeyG2.Y.A0.SetBigInt(aggG2Data.Y[1])
 	aggPubKeyG2.Y.A1.SetBigInt(aggG2Data.Y[0])
+
+	if !aggPubKeyG2.IsInSubGroup() {
+		err := errors.New("aggregated public key is not in the G2 subgroup")
+		tracing.RecordError(span, err)
+		return false, err
+	}
 
 	offset += length
 
@@ -400,7 +424,7 @@ func (a Aggregator) Verify(
 		currentNonSignerIndex := binary.BigEndian.Uint16(nonSignersRaw[i*2 : (i+1)*2])
 
 		// Validate non-signer index
-		if currentNonSignerIndex >= uint16(validatorsDataLength) {
+		if int(currentNonSignerIndex) >= validatorsDataLength {
 			return false, errors.New("invalid non-signer index")
 		}
 
@@ -466,6 +490,13 @@ func (a Aggregator) Verify(
 	negNonSignersKey := new(bn254.G1Affine).Neg(nonSignersPublicKeyG1)
 	effectivePubKeyG1 := new(bn254.G1Affine).Add(aggPubKeyG1Raw, negNonSignersKey)
 
+	// The contract rejects a zero key.
+	if effectivePubKeyG1.IsInfinity() {
+		err := errors.New("signers aggregated key is zero")
+		tracing.RecordError(span, err)
+		return false, err
+	}
+
 	// Verify signature using BLS verification
 	if len(aggregationProof.MessageHash) != 32 {
 		return false, errors.New("message hash must be 32 bytes")
@@ -500,6 +531,18 @@ func (a Aggregator) Verify(
 	}
 
 	return true, nil
+}
+
+// isCanonical reports whether every coordinate is a reduced field element. SetBigInt reduces
+// silently, but the EVM precompiles reject coordinates >= p, so such a proof could never be committed.
+func isCanonical(coords ...*big.Int) bool {
+	modulus := fp.Modulus()
+	for _, c := range coords {
+		if c.Cmp(modulus) >= 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func calcAlpha(aggPubKeyG1 *bn254.G1Affine, aggPubKeyG2 *bn254.G2Affine, aggSig *bn254.G1Affine, messageHash []byte) *big.Int {

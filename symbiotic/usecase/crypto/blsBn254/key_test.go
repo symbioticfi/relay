@@ -104,6 +104,10 @@ func TestInvalidVerification(t *testing.T) {
 	require.EqualError(t, err, "blsBn254: failed to set big into G1: short buffer")
 	err = public.VerifyWithHash(make([]byte, 32), make([]byte, 65))
 	require.Error(t, err)
+	require.EqualError(t, err, "blsBn254: signature is not in canonical uncompressed encoding")
+	_, _, g1Gen, _ := bn254.Generators()
+	err = public.VerifyWithHash(make([]byte, 32), g1Gen.Marshal())
+	require.Error(t, err)
 	require.EqualError(t, err, "blsBn254: invalid signature")
 }
 
@@ -154,4 +158,20 @@ func randData(t *testing.T) []byte {
 	_, err := rand.Read(data)
 	require.NoError(t, err)
 	return data
+}
+
+func TestVerifyWithHash_RejectsCompressedSignature(t *testing.T) {
+	private, err := GenerateKey()
+	require.NoError(t, err)
+	sig, hash, err := private.Sign([]byte("message"))
+	require.NoError(t, err)
+	require.NoError(t, private.PublicKey().VerifyWithHash(hash, sig))
+
+	var point bn254.G1Affine
+	_, err = point.SetBytes(sig)
+	require.NoError(t, err)
+	compressed := point.Bytes()
+
+	err = private.PublicKey().VerifyWithHash(hash, compressed[:])
+	require.ErrorContains(t, err, "canonical")
 }
