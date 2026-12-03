@@ -41,7 +41,7 @@ jobs:
           echo "GOPRIVATE=github.com/symbioticfi/relay" >> $GITHUB_ENV
           
       - name: "Setup Go Environment"
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # pin@v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # pin@v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
@@ -84,7 +84,7 @@ jobs:
           echo "GOPRIVATE=github.com/symbioticfi/relay" >> $GITHUB_ENV
           
       - name: "Setup Go Environment"
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # pin@v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # pin@v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
@@ -177,14 +177,14 @@ jobs:
           echo "GOPRIVATE=github.com/symbioticfi/relay" >> $GITHUB_ENV
 
       - name: "Setup Go Environment"
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # pin@v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # pin@v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
           cache-dependency-path: "go.sum"
 
       - name: "Setup Node.js Environment"
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
 
@@ -336,7 +336,7 @@ jobs:
 
       - name: "Upload Diagnostic Artifacts"
         if: failure()
-        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: "e2e-diagnostics-${{ matrix.config.name }}-${{ github.run_number }}-${{ github.run_attempt }}"
           path: e2e/logs/

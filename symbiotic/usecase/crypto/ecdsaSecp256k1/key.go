@@ -1,6 +1,7 @@
 package ecdsaSecp256k1
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"math/big"
 
@@ -100,10 +101,17 @@ func (k *PublicKey) VerifyWithHash(msgHash MessageHash, sig Signature) error {
 
 	// Remove recovery ID from signature for verification
 	sigWithoutRecoveryId := sig[:64]
-	ok := crypto.VerifySignature(crypto.FromECDSAPub(&k.pubKey), msgHash, sigWithoutRecoveryId)
+	pubKeyBytes := crypto.FromECDSAPub(&k.pubKey)
+	ok := crypto.VerifySignature(pubKeyBytes, msgHash, sigWithoutRecoveryId)
 	if !ok {
 		sigStr, _ := sig.MarshalText()
 		return errors.Errorf("ecdsaSecp256k1: failed to verify signature %s", sigStr)
+	}
+
+	// VerifySignature ignores the recovery id, which on-chain ecrecover depends on
+	recovered, err := crypto.Ecrecover(msgHash, sig)
+	if err != nil || !bytes.Equal(recovered, pubKeyBytes) {
+		return errors.Errorf("ecdsaSecp256k1: signature recovery id does not match the public key")
 	}
 	return nil
 }

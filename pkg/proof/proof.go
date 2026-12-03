@@ -166,6 +166,19 @@ func (p *ZkProver) Verify(ctx context.Context, valsetLen int, publicInputHash co
 		return false, err
 	}
 
+	// gnark also decodes compressed points, which the on-chain verifier cannot read
+	var canonical bytes.Buffer
+	if _, err := proof.WriteRawTo(&canonical); err != nil {
+		err = errors.Errorf("failed to re-encode proof: %w", err)
+		tracing.RecordError(span, err)
+		return false, err
+	}
+	if !bytes.Equal(canonical.Bytes(), rawProofBytes) {
+		err := errors.New("proof is not in canonical uncompressed encoding")
+		tracing.RecordError(span, err)
+		return false, err
+	}
+
 	vk, ok := p.vk[valsetLen]
 	if !ok {
 		err := errors.Errorf("failed to find verification key for valset length %d", valsetLen)
