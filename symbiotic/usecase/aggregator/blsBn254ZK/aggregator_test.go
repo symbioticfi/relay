@@ -526,9 +526,9 @@ func TestAggregator_Verify_RejectsWhatTheContractRejects(t *testing.T) {
 	}
 	proof := symbiotic.AggregationProof{MessageHash: make([]byte, 32), Proof: make([]byte, ProofSize)}
 
-	success, err := agg.Verify(t.Context(), valset, symbiotic.KeyTag(1), proof)
+	baseline, err := agg.Verify(t.Context(), valset, symbiotic.KeyTag(1), proof)
 	require.NoError(t, err)
-	require.True(t, success, "baseline must pass with the mock prover")
+	require.True(t, baseline, "baseline must pass with the mock prover")
 
 	t.Run("non BLS key tag", func(t *testing.T) {
 		success, err := agg.Verify(t.Context(), valset, symbiotic.KeyTag(0x10), proof)
