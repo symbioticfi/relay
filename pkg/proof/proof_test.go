@@ -1,6 +1,7 @@
 package proof
 
 import (
+	"bytes"
 	"encoding/hex"
 	"fmt"
 	"math/big"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/consensys/gnark-crypto/ecc/bn254"
 	"github.com/consensys/gnark/backend/groth16"
+	groth16_bn254 "github.com/consensys/gnark/backend/groth16/bn254"
 	"github.com/consensys/gnark/constraint"
 )
 
@@ -253,6 +255,26 @@ func TestProveValidation(t *testing.T) {
 	})
 }
 
+// testProofBytes returns a well-formed (not valid) proof in the 384-byte wire layout.
+// With compressed set, the points use gnark's compressed encoding, which the on-chain verifier cannot read.
+func testProofBytes(t *testing.T, compressed bool) []byte {
+	t.Helper()
+	_, _, g1, g2 := bn254.Generators()
+	proof := groth16_bn254.Proof{Ar: g1, Bs: g2, Krs: g1, Commitments: []bn254.G1Affine{g1}, CommitmentPok: g1}
+
+	var buf bytes.Buffer
+	if compressed {
+		_, err := proof.WriteTo(&buf)
+		require.NoError(t, err)
+		// the commitments count sits inside the first 256 bytes, so the decoder never reaches the tail
+		return append(buf.Bytes(), make([]byte, 384-buf.Len())...)
+	}
+	_, err := proof.WriteRawTo(&buf)
+	require.NoError(t, err)
+	raw := buf.Bytes()
+	return append(raw[:256:256], raw[260:]...)
+}
+
 // TestVerifyValidation tests the Verify validation paths
 func TestVerifyValidation(t *testing.T) {
 	t.Run("returns error when circuits directory not set", func(t *testing.T) {
@@ -274,8 +296,7 @@ func TestVerifyValidation(t *testing.T) {
 
 		// valsetLen = 5 should normalize to 10
 		// But since we don't have vk[10], it should error
-		// Note: Verify needs at least 384 bytes for proof
-		proofBytes := make([]byte, 384)
+		proofBytes := testProofBytes(t, false)
 		ok, err := prover.Verify(t.Context(), 5, common.Hash{}, proofBytes)
 		require.False(t, ok)
 		require.Error(t, err)
@@ -292,7 +313,7 @@ func TestVerifyValidation(t *testing.T) {
 		}
 
 		// valsetLen = 5000 exceeds all sizes, getOptimalN returns 0
-		proofBytes := make([]byte, 384)
+		proofBytes := testProofBytes(t, false)
 		ok, err := prover.Verify(t.Context(), 5000, common.Hash{}, proofBytes)
 		require.False(t, ok)
 		require.Error(t, err)
@@ -309,11 +330,23 @@ func TestVerifyValidation(t *testing.T) {
 		}
 
 		// Even with exact match valsetLen=100, vk map is empty
-		proofBytes := make([]byte, 384)
+		proofBytes := testProofBytes(t, false)
 		ok, err := prover.Verify(t.Context(), 100, common.Hash{}, proofBytes)
 		require.False(t, ok)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "failed to find verification key for valset length 100")
+	})
+
+	t.Run("rejects compressed point encoding", func(t *testing.T) {
+		prover := &ZkProver{
+			vk:            make(map[int]groth16.VerifyingKey),
+			circuitsDir:   "/tmp/circuits",
+			maxValidators: []int{10, 100, 1000},
+		}
+
+		ok, err := prover.Verify(t.Context(), 100, common.Hash{}, testProofBytes(t, true))
+		require.False(t, ok)
+		require.ErrorContains(t, err, "canonical")
 	})
 }
 

@@ -1,11 +1,14 @@
 package aggregator
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/hex"
 	"math/big"
 	"testing"
 
+	"github.com/consensys/gnark-crypto/ecc/bn254/fp"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -43,6 +46,59 @@ func TestSimpleAggregator(t *testing.T) {
 	success, err := agg.Verify(t.Context(), valset, keyTag, proof)
 	require.NoError(t, err)
 	require.True(t, success, "verification failed")
+}
+
+func TestSimpleAggregator_Verify_RejectsPointsTheContractRejects(t *testing.T) {
+	agg, err := blsBn254Simple.NewAggregator()
+	require.NoError(t, err)
+	valset, signatures, keyTag := genCorrectTest(10, []int{1, 2, 3})
+
+	valid, err := agg.Aggregate(t.Context(), valset, signatures)
+	require.NoError(t, err)
+
+	// The proof starts with six 32-byte coordinates: G1 signature (X, Y), then G2 key (X1, X0, Y1, Y0).
+	for i := range 6 {
+		invalidPoint := "not on the curve"
+		if i >= 2 {
+			invalidPoint = "not in the G2 subgroup"
+		}
+		for wantErr, delta := range map[string]*big.Int{
+			"non-canonical": fp.Modulus(),
+			invalidPoint:    big.NewInt(1),
+		} {
+			mutated := valid
+			mutated.Proof = bytes.Clone(valid.Proof)
+			coord := mutated.Proof[i*32 : (i+1)*32]
+			new(big.Int).Add(new(big.Int).SetBytes(coord), delta).FillBytes(coord)
+
+			success, err := agg.Verify(t.Context(), valset, keyTag, mutated)
+			require.ErrorContains(t, err, wantErr, "coordinate %d", i)
+			require.False(t, success)
+		}
+	}
+}
+
+func TestSimpleAggregator_Verify_RejectsZeroSignersKey(t *testing.T) {
+	agg, err := blsBn254Simple.NewAggregator()
+	require.NoError(t, err)
+	valset, signatures, keyTag := genCorrectTest(10, []int{1, 2, 3})
+	valset.QuorumThreshold = symbiotic.ToVotingPower(big.NewInt(0))
+
+	proof, err := agg.Aggregate(t.Context(), valset, signatures)
+	require.NoError(t, err)
+
+	// Every validator is listed as a non-signer, so the signers key is zero.
+	const validatorsDataEnd = 224 + 10*64
+	zeroed := make([]byte, 192, validatorsDataEnd+20)
+	zeroed = append(zeroed, proof.Proof[192:validatorsDataEnd]...)
+	for i := range uint16(10) {
+		zeroed = binary.BigEndian.AppendUint16(zeroed, i)
+	}
+	proof.Proof = zeroed
+
+	success, err := agg.Verify(t.Context(), valset, keyTag, proof)
+	require.ErrorContains(t, err, "signers aggregated key is zero")
+	require.False(t, success)
 }
 
 func TestInvalidSimpleAggregator(t *testing.T) {

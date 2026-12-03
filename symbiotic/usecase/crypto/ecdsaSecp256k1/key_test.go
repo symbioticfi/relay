@@ -139,3 +139,14 @@ func randData(t *testing.T) []byte {
 	require.NoError(t, err)
 	return data
 }
+
+func TestVerifyWithHash_RejectsWrongRecoveryID(t *testing.T) {
+	private, err := GenerateKey()
+	require.NoError(t, err)
+	sig, hash, err := private.Sign([]byte("message"))
+	require.NoError(t, err)
+	require.NoError(t, private.PublicKey().VerifyWithHash(hash, sig))
+
+	sig[64] ^= 1
+	require.ErrorContains(t, private.PublicKey().VerifyWithHash(hash, sig), "recovery id")
+}
