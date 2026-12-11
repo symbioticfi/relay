@@ -51,7 +51,6 @@ func (h *Hub[T]) Subscribe(id string) chan T {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	// Check if subscriber already exists
 	if sub, exists := h.subscribers[id]; exists {
 		slog.Warn(
 			"Subscriber already exists",
@@ -61,6 +60,33 @@ func (h *Hub[T]) Subscribe(id string) chan T {
 		return sub.ch
 	}
 
+	return h.addSubscriber(id)
+}
+
+// TrySubscribe adds a subscriber only when the maximum subscriber count has not been reached.
+// The limit check and subscriber insertion are performed while holding the same lock.
+// If a subscriber with the same ID already exists, it returns the existing channel.
+func (h *Hub[T]) TrySubscribe(id string, maxSubscribers int) (chan T, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if sub, exists := h.subscribers[id]; exists {
+		slog.Warn(
+			"Subscriber already exists",
+			"id", id,
+		)
+
+		return sub.ch, true
+	}
+
+	if len(h.subscribers) >= maxSubscribers {
+		return nil, false
+	}
+
+	return h.addSubscriber(id), true
+}
+
+func (h *Hub[T]) addSubscriber(id string) chan T {
 	ch := make(chan T, h.bufferSize)
 
 	h.subscribers[id] = &subscriber[T]{

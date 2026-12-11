@@ -17,14 +17,12 @@ func (h *grpcHandler) ListenValidatorSet(
 ) error {
 	ctx := stream.Context()
 
-	if h.validatorSetsHub.Count() >= h.cfg.MaxAllowedStreamsCount {
+	subscriptionID := uuid.New().String()
+	validatorSetCh, subscribed := h.validatorSetsHub.TrySubscribe(subscriptionID, h.cfg.MaxAllowedStreamsCount)
+	if !subscribed {
 		return status.Errorf(codes.ResourceExhausted, "max allowed streams limit reached")
 	}
-
-	subscriptionID := uuid.New()
-
-	validatorSetCh := h.validatorSetsHub.Subscribe(subscriptionID.String())
-	defer h.validatorSetsHub.Unsubscribe(subscriptionID.String())
+	defer h.validatorSetsHub.Unsubscribe(subscriptionID)
 
 	if epoch := req.GetStartEpoch(); epoch != 0 {
 		latestEpoch, err := h.cfg.Repo.GetLatestValidatorSetEpoch(ctx)
