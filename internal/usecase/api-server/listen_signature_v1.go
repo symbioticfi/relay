@@ -17,14 +17,12 @@ func (h *grpcHandler) ListenSignatures(
 ) error {
 	ctx := stream.Context()
 
-	if h.signatureHub.Count() >= h.cfg.MaxAllowedStreamsCount {
+	subscriptionID := uuid.New().String()
+	signatureCh, subscribed := h.signatureHub.TrySubscribe(subscriptionID, h.cfg.MaxAllowedStreamsCount)
+	if !subscribed {
 		return status.Errorf(codes.ResourceExhausted, "too many signatures")
 	}
-
-	subscriptionID := uuid.New()
-
-	signatureCh := h.signatureHub.Subscribe(subscriptionID.String())
-	defer h.signatureHub.Unsubscribe(subscriptionID.String())
+	defer h.signatureHub.Unsubscribe(subscriptionID)
 
 	if epoch := req.GetStartEpoch(); epoch != 0 {
 		latestEpoch, err := h.cfg.Repo.GetLatestValidatorSetEpoch(ctx)

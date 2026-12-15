@@ -17,14 +17,12 @@ func (h *grpcHandler) ListenProofs(
 ) error {
 	ctx := stream.Context()
 
-	if h.proofsHub.Count() >= h.cfg.MaxAllowedStreamsCount {
+	subscriptionID := uuid.New().String()
+	proofsCh, subscribed := h.proofsHub.TrySubscribe(subscriptionID, h.cfg.MaxAllowedStreamsCount)
+	if !subscribed {
 		return status.Errorf(codes.ResourceExhausted, "max allowed streams limit reached")
 	}
-
-	subscriptionID := uuid.New()
-
-	proofsCh := h.proofsHub.Subscribe(subscriptionID.String())
-	defer h.proofsHub.Unsubscribe(subscriptionID.String())
+	defer h.proofsHub.Unsubscribe(subscriptionID)
 
 	if epoch := req.GetStartEpoch(); epoch != 0 {
 		latestEpoch, err := h.cfg.Repo.GetLatestValidatorSetEpoch(ctx)

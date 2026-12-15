@@ -1,6 +1,7 @@
 package broadcaster
 
 import (
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -39,6 +40,65 @@ func TestHub_SubscribeIdempotent(t *testing.T) {
 
 	// Should return same channel
 	assert.Equal(t, ch1, ch2)
+	assert.Equal(t, 1, hub.Count())
+}
+
+func TestHub_TrySubscribeEnforcesLimitConcurrently(t *testing.T) {
+	const (
+		limit    = 5
+		attempts = 32
+	)
+
+	hub := NewHub[string]()
+	start := make(chan struct{})
+	results := make(chan bool, attempts)
+
+	var ready sync.WaitGroup
+	ready.Add(attempts)
+
+	var wg sync.WaitGroup
+	wg.Add(attempts)
+
+	for i := 0; i < attempts; i++ {
+		go func(id string) {
+			defer wg.Done()
+			ready.Done()
+			<-start
+			_, subscribed := hub.TrySubscribe(id, limit)
+			results <- subscribed
+		}(fmt.Sprintf("sub-%d", i))
+	}
+
+	ready.Wait()
+	close(start)
+	wg.Wait()
+	close(results)
+
+	admitted := 0
+	for subscribed := range results {
+		if subscribed {
+			admitted++
+		}
+	}
+
+	assert.Equal(t, limit, admitted)
+	assert.Equal(t, limit, hub.Count())
+}
+
+func TestHub_TrySubscribeReturnsExistingSubscriberAtLimit(t *testing.T) {
+	hub := NewHub[string]()
+
+	ch, subscribed := hub.TrySubscribe("sub1", 1)
+	require.True(t, subscribed)
+	require.NotNil(t, ch)
+
+	existingCh, subscribed := hub.TrySubscribe("sub1", 1)
+	assert.True(t, subscribed)
+	assert.Equal(t, ch, existingCh)
+
+	rejectedCh, subscribed := hub.TrySubscribe("sub2", 1)
+	assert.False(t, subscribed)
+	assert.Nil(t, rejectedCh)
 	assert.Equal(t, 1, hub.Count())
 }
 
